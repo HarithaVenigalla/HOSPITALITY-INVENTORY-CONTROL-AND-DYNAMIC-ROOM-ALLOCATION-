@@ -1,0 +1,2 @@
+com\grandvista\gateway\ApiGatewayApplicationTests.class
+com\grandvista\gateway\filter\JwtAuthenticationGatewayFilterFactoryTest.class

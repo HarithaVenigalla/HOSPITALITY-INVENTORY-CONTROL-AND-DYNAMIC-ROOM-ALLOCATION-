@@ -1,0 +1,4 @@
+com\grandvista\room\RoomServiceApplicationTests.class
+com\grandvista\room\service\RoomServiceTest.class
+com\grandvista\room\service\DynamicPricingServiceTest.class
+com\grandvista\room\repository\RoomRepositoryTest.class

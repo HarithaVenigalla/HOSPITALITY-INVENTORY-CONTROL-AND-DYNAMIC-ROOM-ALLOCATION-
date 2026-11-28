@@ -1,0 +1,200 @@
+version: '3.8'
+
+services:
+  # ===================================================================
+  # 1. Central PostgreSQL Database Instance (Houses 4 Service Databases)
+  # ===================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: grandvista-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./init-postgres.sql:/docker-entrypoint-initdb.d/init-postgres.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - grandvista-network
+
+  # ===================================================================
+  # 2. Service Discovery: Netflix Eureka Server (Port 8761)
+  # ===================================================================
+  eureka-server:
+    build:
+      context: ./eureka-server
+      dockerfile: Dockerfile
+    container_name: grandvista-eureka-server
+    restart: always
+    ports:
+      - "8761:8761"
+    environment:
+      - SERVER_PORT=8761
+      - SPRING_PROFILES_ACTIVE=default
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - grandvista-network
+
+  # ===================================================================
+  # 3. Authentication & RBAC Microservice (Port 8081)
+  # ===================================================================
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: grandvista-auth-service
+    restart: always
+    ports:
+      - "8081:8081"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - EUREKA_HOST=eureka-server
+      - EUREKA_PORT=8761
+      - JWT_SECRET=${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - grandvista-network
+
+  # ===================================================================
+  # 4. Room Inventory & Dynamic Pricing Microservice (Port 8082)
+  # ===================================================================
+  room-service:
+    build:
+      context: ./room-service
+      dockerfile: Dockerfile
+    container_name: grandvista-room-service
+    restart: always
+    ports:
+      - "8082:8082"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - EUREKA_HOST=eureka-server
+      - EUREKA_PORT=8761
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - grandvista-network
+
+  # ===================================================================
+  # 5. Payment Simulation Microservice (Port 8084)
+  # ===================================================================
+  payment-service:
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile
+    container_name: grandvista-payment-service
+    restart: always
+    ports:
+      - "8084:8084"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - EUREKA_HOST=eureka-server
+      - EUREKA_PORT=8761
+      - PAYMENT_GATEWAY_PROVIDER=${PAYMENT_GATEWAY_PROVIDER:-SANDBOX}
+      - PAYMENT_GATEWAY_API_KEY=${PAYMENT_GATEWAY_API_KEY:-gv_sandbox_test_key}
+      - PAYMENT_GATEWAY_SECRET_KEY=${PAYMENT_GATEWAY_SECRET_KEY:-gv_sandbox_test_secret}
+      - PAYMENT_GATEWAY_CURRENCY=${PAYMENT_GATEWAY_CURRENCY:-USD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - grandvista-network
+
+  # ===================================================================
+  # 6. Booking Management & Saga Orchestrator Microservice (Port 8083)
+  # ===================================================================
+  booking-service:
+    build:
+      context: ./booking-service
+      dockerfile: Dockerfile
+    container_name: grandvista-booking-service
+    restart: always
+    ports:
+      - "8083:8083"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - EUREKA_HOST=eureka-server
+      - EUREKA_PORT=8761
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      room-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+    networks:
+      - grandvista-network
+
+  # ===================================================================
+  # 7. Spring Cloud API Gateway (Port 8080)
+  # ===================================================================
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: grandvista-api-gateway
+    restart: always
+    ports:
+      - "8080:8080"
+    environment:
+      - EUREKA_HOST=eureka-server
+      - EUREKA_PORT=8761
+      - JWT_SECRET=${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      room-service:
+        condition: service_started
+      booking-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+    networks:
+      - grandvista-network
+
+networks:
+  grandvista-network:
+    driver: bridge
+
+volumes:
+  pgdata:
+    driver: local
+

@@ -1,0 +1,5 @@
+com\grandvista\gateway\util\JwtUtils.class
+com\grandvista\gateway\config\GatewayRoutesConfig.class
+com\grandvista\gateway\filter\JwtAuthenticationGatewayFilterFactory$Config.class
+com\grandvista\gateway\ApiGatewayApplication.class
+com\grandvista\gateway\filter\JwtAuthenticationGatewayFilterFactory.class

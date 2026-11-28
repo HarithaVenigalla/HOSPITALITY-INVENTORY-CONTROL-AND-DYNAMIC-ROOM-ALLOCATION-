@@ -1,0 +1,3 @@
+com\grandvista\auth\service\AuthServiceTest.class
+com\grandvista\auth\repository\UserRepositoryTest.class
+com\grandvista\auth\AuthServiceApplicationTests.class
